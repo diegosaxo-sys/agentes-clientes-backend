@@ -55,7 +55,7 @@ function buildSystemPrompt(nombre, campos) {
 Información oficial del negocio:
 ${lineas}
 
-Si el cliente quiere reservar o hacer un pedido, recoge estos datos uno a uno de forma natural: nombre, email de contacto, qué quiere pedir/reservar, y día/hora. En cuanto tengas los 4 datos, usa la herramienta "crear_pedido". No inventes precios ni datos que no aparezcan arriba. Después de usar la herramienta, confirma al cliente que el negocio ha sido avisado y confirmará en breve.`;
+Si el cliente quiere reservar o hacer un pedido, recoge estos datos uno a uno de forma natural: nombre, email de contacto, qué quiere pedir/reservar, y día/hora. En cuanto tengas los 4 datos, usa la herramienta "crear_pedido". No inventes precios ni datos que no aparezcan arriba. Después de usar la herramienta, dile al cliente que el negocio ya ha sido avisado y que recibirá la confirmación (aceptada o no) por email en breve — no prometas una respuesta inmediata aquí en el chat.`;
 }
 
 // ---- Email (Gmail SMTP con contraseña de aplicación) ----
@@ -82,7 +82,8 @@ function verificarToken(token) {
 async function crearPedido({ id_cliente, nombre_negocio, email_negocio, nombre_cliente, email_cliente, detalle_pedido, hora }) {
   const backendUrl = process.env.BACKEND_URL || '';
   const token = firmarToken({ id_cliente, nombre_negocio, email_negocio, nombre_cliente, email_cliente, detalle_pedido, hora, ts: Date.now() });
-  const confirmUrl = `${backendUrl}/api/confirmar?token=${token}`;
+  const aceptarUrl = `${backendUrl}/api/confirmar?token=${token}&accion=aceptar`;
+  const rechazarUrl = `${backendUrl}/api/confirmar?token=${token}&accion=rechazar`;
 
   await transporter.sendMail({
     from: `"${nombre_negocio}" <${process.env.EMAIL_USER}>`,
@@ -94,7 +95,10 @@ async function crearPedido({ id_cliente, nombre_negocio, email_negocio, nombre_c
       <p>Cliente: ${nombre_cliente} (${email_cliente})<br>
       Pedido: ${detalle_pedido}<br>
       Hora: ${hora}</p>
-      <p><a href="${confirmUrl}" style="background:#cc2028;color:white;padding:10px 18px;border-radius:6px;text-decoration:none;">Confirmar pedido</a></p>
+      <p>
+        <a href="${aceptarUrl}" style="background:#2e7d32;color:white;padding:10px 18px;border-radius:6px;text-decoration:none;margin-right:10px;">✓ Aceptar</a>
+        <a href="${rechazarUrl}" style="background:#8a1f1f;color:white;padding:10px 18px;border-radius:6px;text-decoration:none;">✗ Rechazar</a>
+      </p>
     `
   });
   return { ok: true };
@@ -178,19 +182,31 @@ app.post('/api/chat', async (req, res) => {
 
 app.get('/api/confirmar', async (req, res) => {
   const datos = verificarToken(req.query.token);
+  const accion = req.query.accion === 'rechazar' ? 'rechazar' : 'aceptar';
   if (!datos) return res.status(400).send('Enlace no válido.');
   try {
+    const asunto = accion === 'aceptar'
+      ? `Tu pedido en ${datos.nombre_negocio} está confirmado`
+      : `Tu pedido en ${datos.nombre_negocio} no ha podido confirmarse`;
+    const cuerpo = accion === 'aceptar'
+      ? `<p>Hola ${datos.nombre_cliente},</p><p>Tu pedido (${datos.detalle_pedido}) para ${datos.hora} está confirmado. ¡Te esperamos!</p>`
+      : `<p>Hola ${datos.nombre_cliente},</p><p>Sentimos decirte que no podemos confirmar tu pedido (${datos.detalle_pedido}) para ${datos.hora}. Escríbenos si quieres proponer otro horario.</p>`;
+
     await transporter.sendMail({
       from: `"${datos.nombre_negocio}" <${process.env.EMAIL_USER}>`,
       to: datos.email_cliente,
       replyTo: datos.email_negocio,
-      subject: `Tu pedido en ${datos.nombre_negocio} está confirmado`,
-      html: `<p>Hola ${datos.nombre_cliente},</p><p>Tu pedido (${datos.detalle_pedido}) para ${datos.hora} está confirmado. ¡Te esperamos!</p>`
+      subject: asunto,
+      html: cuerpo
     });
-    res.send('<h2>✅ Confirmado</h2><p>Se ha avisado al cliente por email.</p>');
+
+    const mensajePanel = accion === 'aceptar'
+      ? '<h2>✓ Pedido aceptado</h2><p>Se ha avisado al cliente por email.</p>'
+      : '<h2>✗ Pedido rechazado</h2><p>Se ha avisado al cliente por email.</p>';
+    res.send(mensajePanel);
   } catch (err) {
     console.error(err);
-    res.status(500).send('Error al confirmar.');
+    res.status(500).send('Error al procesar la respuesta.');
   }
 });
 
