@@ -81,12 +81,13 @@ function verificarToken(token) {
 
 async function crearPedido({ id_cliente, nombre_negocio, email_negocio, nombre_cliente, email_cliente, detalle_pedido, hora }) {
   const backendUrl = process.env.BACKEND_URL || '';
-  const token = firmarToken({ id_cliente, nombre_negocio, nombre_cliente, email_cliente, detalle_pedido, hora, ts: Date.now() });
+  const token = firmarToken({ id_cliente, nombre_negocio, email_negocio, nombre_cliente, email_cliente, detalle_pedido, hora, ts: Date.now() });
   const confirmUrl = `${backendUrl}/api/confirmar?token=${token}`;
 
   await transporter.sendMail({
-    from: process.env.EMAIL_USER,
+    from: `"${nombre_negocio}" <${process.env.EMAIL_USER}>`,
     to: email_negocio,
+    replyTo: email_cliente,
     subject: `Nuevo pedido — ${nombre_cliente}`,
     html: `
       <p><strong>Nuevo pedido/reserva desde el asistente de ${nombre_negocio}</strong></p>
@@ -180,8 +181,9 @@ app.get('/api/confirmar', async (req, res) => {
   if (!datos) return res.status(400).send('Enlace no válido.');
   try {
     await transporter.sendMail({
-      from: process.env.EMAIL_USER,
+      from: `"${datos.nombre_negocio}" <${process.env.EMAIL_USER}>`,
       to: datos.email_cliente,
+      replyTo: datos.email_negocio,
       subject: `Tu pedido en ${datos.nombre_negocio} está confirmado`,
       html: `<p>Hola ${datos.nombre_cliente},</p><p>Tu pedido (${datos.detalle_pedido}) para ${datos.hora} está confirmado. ¡Te esperamos!</p>`
     });
