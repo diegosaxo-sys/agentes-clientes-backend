@@ -139,7 +139,7 @@ app.post('/api/chat', async (req, res) => {
           'x-api-key': process.env.ANTHROPIC_API_KEY,
           'anthropic-version': '2023-06-01'
         },
-        body: JSON.stringify({ model: 'claude-sonnet-4-6', max_tokens: 1000, system: systemPrompt, tools: TOOLS, messages: msgs })
+        body: JSON.stringify({ model: 'claude-sonnet-5', max_tokens: 1000, system: systemPrompt, tools: TOOLS, messages: msgs })
       }).then((r) => r.json());
 
     let working = [...messages];
